@@ -1,6 +1,6 @@
 {
   "name": "mint-audio-converter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "薄荷音频转换 — 清爽、极速、完全离线的跨平台音频转换工具（支持 Windows 与 Android）",
   "author": "microzjs",
   "license": "MIT",

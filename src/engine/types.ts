@@ -95,9 +95,13 @@ export interface ElectronAPI {
   onProgress: (cb: (data: { taskId: string; progress: number }) => void) => () => void;
   showItemInFolder: (filePath: string) => Promise<boolean>;
   openPath: (targetPath: string) => Promise<boolean>;
+  getWindowState?: () => Promise<{ isFullscreen: boolean; isMaximized: boolean }>;
+  toggleFullscreen?: () => Promise<boolean>;
+  onWindowState?: (cb: (state: { isFullscreen: boolean; isMaximized: boolean }) => void) => () => void;
 }
 
 declare global {
+  const __APP_VERSION__: string;
   interface Window {
     electronAPI?: ElectronAPI;
   }

@@ -18,4 +18,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   showItemInFolder: (filePath) => ipcRenderer.invoke('shell:showItemInFolder', filePath),
   openPath: (targetPath) => ipcRenderer.invoke('shell:openPath', targetPath),
+  getWindowState: () => ipcRenderer.invoke('window:getState'),
+  toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
+  onWindowState: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('window:state', listener);
+    return () => ipcRenderer.removeListener('window:state', listener);
+  },
 });

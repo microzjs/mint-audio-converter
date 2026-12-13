@@ -12,8 +12,8 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows (64位)** | `MintAudioConverter-1.0.0-win-x64.exe` | 单文件免安装便携版，拷贝到任意 Windows 10/11 电脑双击即用 |
-| **Android 手机** | `MintAudioConverter-1.0.0-android.apk` | 已内置离线音频引擎，直接安装即可使用，输出保存至 `文档/MintAudio` |
+| **Windows (64位)** | `MintAudioConverter-1.1.0-win-x64-Portable.exe` / `Setup.exe` | 免安装便携版拷贝即用，安装版自动建桌面快捷方式 |
+| **Android 手机** | `MintAudioConverter-1.1.0-android.apk` | 大字关怀版界面，内置离线引擎，自动保存至 `文档/MintAudio` |
 
 ---
 

@@ -6,7 +6,7 @@ import {
   Download,
   Sparkles,
   CheckCheck,
-  Wand2,
+  Music,
 } from 'lucide-react';
 import { Header } from './components/Header';
 import { DropZone } from './components/DropZone';
@@ -42,6 +42,7 @@ export default function App() {
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [playingTaskId, setPlayingTaskId] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const dragCounterRef = useRef(0);
@@ -55,7 +56,26 @@ export default function App() {
     setToasts((prev) => [...prev.slice(-2), { id, type, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3200);
+    }, 3400);
+  }, []);
+
+  // Sync Windows fullscreen state
+  useEffect(() => {
+    if (!window.electronAPI?.getWindowState || !window.electronAPI?.onWindowState) return;
+    window.electronAPI
+      .getWindowState()
+      .then((st) => setIsFullscreen(st.isFullscreen))
+      .catch(() => {});
+    const unsubscribe = window.electronAPI.onWindowState((st) => {
+      setIsFullscreen(st.isFullscreen);
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    window.electronAPI?.toggleFullscreen?.().then((next) => {
+      setIsFullscreen(next);
+    });
   }, []);
 
   // Cleanup audio player on unmount
@@ -89,25 +109,23 @@ export default function App() {
       stopPreviewPlayback();
       const audio = new Audio(url);
       audioPlayerRef.current = audio;
-      audio.onended = () => {
-        setPlayingTaskId(null);
-      };
+      audio.onended = () => setPlayingTaskId(null);
       audio.onerror = () => {
         setPlayingTaskId(null);
-        showToast('error', '该文件格式暂不支持直接试听，转换后即可播放');
+        showToast('error', '该文件暂时不能直接试听，转成 MP3 后就可以播放');
       };
       audio
         .play()
         .then(() => setPlayingTaskId(task.id))
         .catch(() => {
           setPlayingTaskId(null);
-          showToast('error', '该文件格式暂不支持直接试听，转换后即可播放');
+          showToast('error', '该文件暂时不能直接试听，转成 MP3 后就可以播放');
         });
     },
     [playingTaskId, showToast, stopPreviewPlayback]
   );
 
-  // Add native Windows files (from dialog or Electron drag-drop)
+  // Add native Windows files
   const addNativePaths = useCallback(
     async (items: Array<{ path: string; name: string; size: number }>) => {
       if (!window.electronAPI || items.length === 0) return;
@@ -127,9 +145,8 @@ export default function App() {
       }));
 
       setTasks((prev) => [...prev, ...newTasks]);
-      showToast('info', `已添加 ${newTasks.length} 个文件`);
+      showToast('info', `已加入 ${newTasks.length} 个文件，点下方绿色按钮即可开始转换`);
 
-      // Probe metadata asynchronously via native FFmpeg
       for (const t of newTasks) {
         if (!t.filePath) continue;
         window.electronAPI
@@ -162,7 +179,6 @@ export default function App() {
       const files = Array.from(fileList);
       if (files.length === 0) return;
 
-      // On Windows Electron, resolve real native disk paths from dropped files
       if (platform === 'windows' && window.electronAPI) {
         const nativeItems: Array<{ path: string; name: string; size: number }> = [];
         for (const f of files) {
@@ -197,9 +213,8 @@ export default function App() {
       });
 
       setTasks((prev) => [...prev, ...newTasks]);
-      showToast('info', `已添加 ${newTasks.length} 个文件`);
+      showToast('info', `已加入 ${newTasks.length} 个文件，点下方绿色按钮开始转换`);
 
-      // Probe durations asynchronously
       for (const t of newTasks) {
         if (!t.previewUrl) continue;
         probeWebMediaDuration(t.previewUrl, t.isVideo)
@@ -229,7 +244,7 @@ export default function App() {
     const dir = await window.electronAPI.pickOutputDir();
     if (dir) {
       setSettings((prev) => ({ ...prev, outputDir: dir }));
-      showToast('info', '已更新输出保存目录');
+      showToast('success', '已更换保存文件夹');
     }
   }, [showToast]);
 
@@ -273,7 +288,6 @@ export default function App() {
     };
   }, [handleFilesSelected]);
 
-  // Core single task runner
   const runSingleTask = useCallback(
     async (task: AudioTask, activeSettings: ConversionSettings): Promise<boolean> => {
       activeTaskIdRef.current = task.id;
@@ -315,7 +329,7 @@ export default function App() {
         );
         return true;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '转换发生未知错误';
+        const msg = err instanceof Error ? err.message : '转换时出现问题，请重试';
         setTasks((prev) =>
           prev.map((item) =>
             item.id === task.id
@@ -339,7 +353,7 @@ export default function App() {
   const handleConvertOne = useCallback(
     async (task: AudioTask) => {
       if (isBatchRunning) {
-        showToast('info', '正在执行批量转换，请稍候');
+        showToast('info', '正在转换中，请稍等一下');
         return;
       }
       setIsBatchRunning(true);
@@ -349,10 +363,10 @@ export default function App() {
         showToast(
           'success',
           platform === 'android'
-            ? '转换完成，已保存至 文档/MintAudio'
+            ? '已经转好了！已保存到手机 文档/MintAudio'
             : platform === 'windows'
-            ? '转换完成！点击“打开位置”查看文件'
-            : '转换完成！点击“保存”下载音频'
+            ? '已经转好了！点击“打开文件夹”即可看到'
+            : '已经转好了！点击“保存音频”即可下载'
         );
       }
     },
@@ -375,7 +389,7 @@ export default function App() {
 
     setIsBatchRunning(false);
     if (!batchStopRef.current && successCount > 0) {
-      showToast('success', `已完成 ${successCount} 个音频转换`);
+      showToast('success', `全部转换完成，共转好 ${successCount} 个文件！`);
     }
   }, [runSingleTask, settings, showToast, tasks]);
 
@@ -385,7 +399,7 @@ export default function App() {
       await cancelTask(activeTaskIdRef.current);
     }
     setIsBatchRunning(false);
-    showToast('info', '已停止当前转换任务');
+    showToast('info', '已停止转换');
   }, [showToast]);
 
   const handleCancelOne = useCallback(
@@ -431,7 +445,7 @@ export default function App() {
       }, idx * 240);
     });
     if (ready.length > 0) {
-      showToast('success', `已开始保存 ${ready.length} 个音频文件`);
+      showToast('success', `正在保存 ${ready.length} 个音频文件`);
     }
   }, [showToast, tasks]);
 
@@ -475,7 +489,7 @@ export default function App() {
             : item
         )
       );
-      showToast('success', '已保存裁剪与音效设置');
+      showToast('success', '剪辑和音量设置已保存');
     },
     [showToast]
   );
@@ -500,143 +514,172 @@ export default function App() {
 
       {/* Full-window drag overlay */}
       {isDragging && (
-        <div className="fixed inset-0 z-40 bg-emerald-500/12 backdrop-blur-[2px] border-4 border-dashed border-emerald-500 m-3 rounded-3xl pointer-events-none flex items-center justify-center">
-          <div className="px-6 py-4 rounded-2xl bg-white/95 shadow-xl border border-emerald-200 text-emerald-700 font-bold text-base flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-emerald-500" />
-            松开即可导入音频或视频文件
+        <div className="fixed inset-0 z-40 bg-emerald-500/18 backdrop-blur-[2px] border-4 border-dashed border-emerald-600 m-4 rounded-3xl pointer-events-none flex items-center justify-center">
+          <div className="px-8 py-6 rounded-3xl bg-white shadow-2xl border-2 border-emerald-300 text-emerald-900 font-extrabold text-2xl flex items-center gap-3">
+            <Sparkles className="w-7 h-7 text-emerald-600" />
+            松开鼠标，立即加入文件
           </div>
         </div>
       )}
 
-      <Header platform={platform} taskCount={tasks.length} doneCount={doneCount} />
+      <Header
+        platform={platform}
+        version={typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0'}
+        taskCount={tasks.length}
+        doneCount={doneCount}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
+      />
 
-      <main className="flex-1 px-4 sm:px-6 pt-3 pb-28">
-        <div className="max-w-4xl mx-auto space-y-4">
-          {/* Output Format & Quality Settings */}
-          <SettingsBar
-            settings={settings}
-            platform={platform}
-            disabled={isBatchRunning}
-            onChange={setSettings}
-            onPickOutputDir={handlePickOutputDir}
-          />
+      {/* Adaptive Responsive Container: Single-column on Android/Mobile, Full-width Dual-column on Desktop/Fullscreen */}
+      <main className="flex-1 w-full max-w-[1760px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-32">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-start">
+          {/* Left Panel (Step 1 + Step 2) */}
+          <div className="lg:col-span-5 xl:col-span-4 space-y-5 lg:sticky lg:top-24">
+            <DropZone
+              compact={tasks.length > 0}
+              isDragging={isDragging}
+              platform={platform}
+              onPickNative={handlePickNative}
+              onFilesSelected={handleFilesSelected}
+            />
 
-          {/* Dropzone / Add files */}
-          <DropZone
-            compact={tasks.length > 0}
-            isDragging={isDragging}
-            platform={platform}
-            onPickNative={handlePickNative}
-            onFilesSelected={handleFilesSelected}
-          />
+            <SettingsBar
+              settings={settings}
+              platform={platform}
+              disabled={isBatchRunning}
+              onChange={setSettings}
+              onPickOutputDir={handlePickOutputDir}
+            />
+          </div>
 
-          {/* Task List */}
-          {tasks.length > 0 && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-700">
-                  <span>转换队列</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">
-                    {tasks.length}
-                  </span>
+          {/* Right Panel (Step 3: File Queue / Simple 3-step Guide) */}
+          <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+            {tasks.length > 0 ? (
+              <section className="space-y-4">
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-full bg-emerald-600 text-white text-base font-extrabold flex items-center justify-center shrink-0">
+                      3
+                    </span>
+                    <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                      已选文件列表（共 {tasks.length} 个）
+                    </h2>
+                  </div>
+
+                  {!isBatchRunning && (
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-base font-bold text-slate-700 hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      全部清空
+                    </button>
+                  )}
                 </div>
-                {!isBatchRunning && (
-                  <button
-                    type="button"
-                    onClick={handleClearAll}
-                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    清空列表
-                  </button>
-                )}
-              </div>
 
-              <div className="space-y-2.5">
-                {tasks.map((task) => (
-                  <FileCard
-                    key={task.id}
-                    task={task}
-                    targetFormat={settings.format}
-                    platform={platform}
-                    isPlaying={playingTaskId === task.id}
-                    onTogglePlay={handleTogglePlay}
-                    onOpenEditor={(t) => setEditingTaskId(t.id)}
-                    onConvertOne={handleConvertOne}
-                    onCancelOne={handleCancelOne}
-                    onDownloadOrOpen={handleDownloadOrOpen}
-                    onShareAndroid={handleShareAndroid}
-                    onRemove={handleRemoveTask}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+                <div className="space-y-3.5">
+                  {tasks.map((task) => (
+                    <FileCard
+                      key={task.id}
+                      task={task}
+                      targetFormat={settings.format}
+                      platform={platform}
+                      isPlaying={playingTaskId === task.id}
+                      onTogglePlay={handleTogglePlay}
+                      onOpenEditor={(t) => setEditingTaskId(t.id)}
+                      onConvertOne={handleConvertOne}
+                      onCancelOne={handleCancelOne}
+                      onDownloadOrOpen={handleDownloadOrOpen}
+                      onShareAndroid={handleShareAndroid}
+                      onRemove={handleRemoveTask}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <section className="mint-card rounded-3xl p-6 sm:p-8 lg:p-10 space-y-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <Music className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                      三步就能转好音频，非常简单
+                    </h2>
+                    <p className="text-base text-slate-600 mt-0.5">
+                      全程不花流量、不用注册账号、不用联网
+                    </p>
+                  </div>
+                </div>
 
-          {/* Feature Highlights when Empty */}
-          {tasks.length === 0 && (
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div className="mint-card rounded-2xl p-4">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2.5">
-                  <Wand2 className="w-4 h-4" />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-5 space-y-2">
+                    <span className="inline-flex w-9 h-9 rounded-full bg-emerald-600 text-white text-lg font-extrabold items-center justify-center">
+                      1
+                    </span>
+                    <h3 className="text-lg font-extrabold text-slate-900">选文件</h3>
+                    <p className="text-base text-slate-700 leading-relaxed">
+                      点击“点这里选文件”，选好歌曲、录音或视频，一次可以选好几个。
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-5 space-y-2">
+                    <span className="inline-flex w-9 h-9 rounded-full bg-emerald-600 text-white text-lg font-extrabold items-center justify-center">
+                      2
+                    </span>
+                    <h3 className="text-lg font-extrabold text-slate-900">选格式</h3>
+                    <p className="text-base text-slate-700 leading-relaxed">
+                      一般直接选默认的 <strong>MP3</strong> 就行，手机、广场舞音箱、U盘都能放。
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-5 space-y-2">
+                    <span className="inline-flex w-9 h-9 rounded-full bg-emerald-600 text-white text-lg font-extrabold items-center justify-center">
+                      3
+                    </span>
+                    <h3 className="text-lg font-extrabold text-slate-900">点转换</h3>
+                    <p className="text-base text-slate-700 leading-relaxed">
+                      点底部大绿色按钮开始转换，几秒钟转好后就能直接试听或打开文件夹。
+                    </p>
+                  </div>
                 </div>
-                <h3 className="text-sm font-bold text-slate-800">极速批量互转</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  支持 MP3、WAV、FLAC、M4A、OGG、OPUS、AIFF 互转，自定义码率与采样率。
-                </p>
-              </div>
-              <div className="mint-card rounded-2xl p-4">
-                <div className="w-8 h-8 rounded-xl bg-teal-100 text-teal-600 flex items-center justify-center mb-2.5">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-slate-800">视频提音频 · 随手裁剪</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  拖入 MP4/MOV/MKV 直接提取纯净音频，可视化波形截取片段并调节音量淡入淡出。
-                </p>
-              </div>
-              <div className="mint-card rounded-2xl p-4">
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2.5">
-                  <CheckCheck className="w-4 h-4" />
-                </div>
-                <h3 className="text-sm font-bold text-slate-800">纯本地零联网</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  内置离线音频引擎，国内网络或断网环境均可秒开畅用，隐私文件不上传云端。
-                </p>
-              </div>
-            </section>
-          )}
+              </section>
+            )}
+          </div>
         </div>
       </main>
 
-      {/* Sticky Bottom Action Bar */}
+      {/* Large Sticky Bottom Action Bar */}
       {tasks.length > 0 && (
-        <div className="fixed bottom-0 inset-x-0 z-30 bg-white/90 backdrop-blur-md border-t border-emerald-200/70 shadow-[0_-8px_24px_rgba(16,185,129,0.08)] safe-bottom px-4 sm:px-6 pt-3">
-          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-            <div className="text-xs sm:text-sm text-slate-600 min-w-0">
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t-2 border-emerald-200 shadow-[0_-8px_28px_rgba(16,185,129,0.12)] safe-bottom px-4 sm:px-6 lg:px-10 pt-3.5">
+          <div className="w-full max-w-[1760px] mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="text-base sm:text-lg font-bold text-slate-800 text-center sm:text-left">
               {isBatchRunning ? (
-                <span className="font-semibold text-emerald-700">正在离线高速转换中…</span>
+                <span className="text-emerald-800">正在转换中，请稍等片刻…</span>
               ) : pendingCount > 0 ? (
                 <span>
-                  待转换 <strong className="text-slate-800">{pendingCount}</strong> 个
+                  还有 <strong className="text-emerald-700 text-xl">{pendingCount}</strong> 个文件等待转换
                   {doneCount > 0 && (
-                    <span className="text-emerald-600 ml-1.5">· 已完成 {doneCount} 个</span>
+                    <span className="text-slate-600 ml-2">（已转好 {doneCount} 个）</span>
                   )}
                 </span>
               ) : (
-                <span className="font-semibold text-emerald-700">
-                  全部 {doneCount} 个文件已转换完成
+                <span className="text-emerald-800">
+                  全部 {doneCount} 个文件都已经转好了！
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-3 shrink-0">
               {platform === 'web' && doneCount > 0 && !isBatchRunning && (
                 <button
                   type="button"
                   onClick={handleDownloadAllWeb}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs sm:text-sm font-semibold cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-lg font-extrabold cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-5 h-5" />
                   全部保存 ({doneCount})
                 </button>
               )}
@@ -645,28 +688,28 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleStopAll}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold shadow-md shadow-rose-500/20 cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-lg sm:text-xl font-extrabold shadow-md cursor-pointer"
                 >
-                  <Square className="w-4 h-4 fill-current" />
+                  <Square className="w-5 h-5 fill-current" />
                   停止转换
                 </button>
               ) : pendingCount > 0 ? (
                 <button
                   type="button"
                   onClick={handleConvertAll}
-                  className="inline-flex items-center gap-1.5 px-5 sm:px-6 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/30 transition-all cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-9 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-lg sm:text-xl font-extrabold shadow-lg shadow-emerald-600/30 transition-all cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
-                  开始全部转换 ({pendingCount})
+                  <Play className="w-6 h-6 fill-current" />
+                  开始转换（共 {pendingCount} 个）
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleClearAll}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg sm:text-xl font-extrabold shadow-md cursor-pointer"
                 >
-                  <CheckCheck className="w-4 h-4" />
-                  完成并清空
+                  <CheckCheck className="w-6 h-6" />
+                  全部完成 · 清空列表
                 </button>
               )}
             </div>
@@ -674,7 +717,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Waveform Trim & Effects Editor Modal */}
+      {/* Senior-Friendly Trim & Volume Modal */}
       {editingTask && (
         <AudioEditorModal
           task={editingTask}

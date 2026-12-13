@@ -29,12 +29,15 @@ protocol.registerSchemesAsPrivileged([
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   mainWindow = new BrowserWindow({
-    width: 1060,
-    height: 760,
-    minWidth: 780,
-    minHeight: 580,
+    width: 1180,
+    height: 820,
+    minWidth: 820,
+    minHeight: 620,
+    resizable: true,
+    maximizable: true,
+    fullscreenable: true,
     backgroundColor: '#f3fbf7',
-    title: '薄荷音频转换 — Mint Audio Converter',
+    title: `薄荷音频转换 v${app.getVersion()}`,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     show: false,
@@ -48,6 +51,31 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
+  });
+
+  const emitWindowState = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('window:state', {
+      isFullscreen: mainWindow.isFullScreen(),
+      isMaximized: mainWindow.isMaximized(),
+    });
+  };
+
+  mainWindow.on('enter-full-screen', emitWindowState);
+  mainWindow.on('leave-full-screen', emitWindowState);
+  mainWindow.on('maximize', emitWindowState);
+  mainWindow.on('unmaximize', emitWindowState);
+
+  // Support F11 toggle and Esc exit from fullscreen for easy senior operation
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !mainWindow) return;
+    if (input.key === 'F11') {
+      event.preventDefault();
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    } else if (input.key === 'Escape' && mainWindow.isFullScreen()) {
+      event.preventDefault();
+      mainWindow.setFullScreen(false);
+    }
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
@@ -392,6 +420,18 @@ app.whenReady().then(() => {
       return true;
     }
     return false;
+  });
+
+  ipcMain.handle('window:getState', () => ({
+    isFullscreen: Boolean(mainWindow?.isFullScreen()),
+    isMaximized: Boolean(mainWindow?.isMaximized()),
+  }));
+
+  ipcMain.handle('window:toggleFullscreen', () => {
+    if (!mainWindow) return false;
+    const next = !mainWindow.isFullScreen();
+    mainWindow.setFullScreen(next);
+    return next;
   });
 
   createWindow();
