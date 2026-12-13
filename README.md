@@ -6,6 +6,17 @@
 
 ---
 
+## 直接下载成品软件
+
+前往 [Releases 发布页](https://github.com/microzjs/mint-audio-converter/releases/latest) 直接下载安装：
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| **Windows (64位)** | `MintAudioConverter-1.0.0-win-x64.exe` | 单文件免安装便携版，拷贝到任意 Windows 10/11 电脑双击即用 |
+| **Android 手机** | `MintAudioConverter-1.0.0-android.apk` | 已内置离线音频引擎，直接安装即可使用，输出保存至 `文档/MintAudio` |
+
+---
+
 ## 核心特性
 
 - **主流音频格式批量互转**：支持 `MP3`、`WAV`、`FLAC`、`M4A (AAC)`、`OGG`、`OPUS`、`AIFF` 等常用格式互转，自由调节比特率（96k–320k）、采样率（22050–48000 Hz）与声道模式（立体声 / 单声道）。
