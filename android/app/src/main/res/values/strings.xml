@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">薄荷音频转换</string>
+    <string name="title_activity_main">薄荷音频转换</string>
+    <string name="package_name">com.microzjs.mintaudioconverter</string>
+    <string name="custom_url_scheme">com.microzjs.mintaudioconverter</string>
+</resources>
